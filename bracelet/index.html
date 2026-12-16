@@ -84,6 +84,9 @@ h2 { font-size: 28px; margin: 0 0 16px; }
 .dot.on { background: var(--ok); }
 .dot.wait { background: #C08A1E; }
 .conn-text { flex: 1; min-width: 200px; }
+.conn-btns { display: flex; gap: 10px; flex-wrap: wrap; }
+.conn-btns [hidden] { display: none; }
+.code { font-size: 30px; font-weight: 700; letter-spacing: 3px; color: var(--accent); }
 .conn-text b { display: block; font-size: 20px; }
 .conn-text span { color: var(--ink-soft); font-size: 17px; }
 button, .btn {
@@ -176,6 +179,8 @@ input[type=text]:focus, input[type=tel]:focus { outline: none; border-color: var
 .demo-badge { white-space: nowrap; background: #E8E2F5; color: #3E2F73; font-weight: 700; font-size: 16px; padding: 6px 12px; border-radius: 999px; }
 .demo-badge[hidden] { display: none; }
 @media (max-width: 620px) {
+  .conn-btns { width: 100%; flex-direction: column; }
+  .conn-btns button { width: 100%; }
   body { font-size: 19px; }
   .status { grid-template-columns: 1fr; text-align: center; padding: 26px 20px; }
   .status-icon { margin: 0 auto; }
@@ -229,14 +234,18 @@ input[type=text]:focus, input[type=tel]:focus { outline: none; border-color: var
         <b id="connTitle">Bracelet non connecté</b>
         <span id="connSub">Le bracelet doit être allumé et à moins de 10 mètres.</span>
       </div>
-      <button class="btn-main" id="connBtn">Se connecter au bracelet</button>
+      <div class="conn-btns">
+        <button class="btn-main" id="remoteBtn">Suivre le bracelet</button>
+        <button class="btn-soft" id="usbBtn">Brancher en USB (PC)</button>
+        <button class="btn-soft" id="connBtn">Bluetooth</button>
+      </div>
     </div>
 
     <div class="status off" id="statusCard" role="status" aria-live="polite">
       <div class="status-icon" id="statusIcon" aria-hidden="true"></div>
       <div>
         <h1 id="statusTitle">Bracelet non connecté</h1>
-        <p id="statusText">Appuyez sur « Se connecter au bracelet » pour voir son état.</p>
+        <p id="statusText">Appuyez sur « Suivre le bracelet » pour voir son état.</p>
         <div class="countdown" id="countdown" hidden></div>
       </div>
       <div class="actions" id="actions"></div>
@@ -274,6 +283,14 @@ input[type=text]:focus, input[type=tel]:focus { outline: none; border-color: var
   <section id="reglages" aria-label="Réglages">
     <h2>Réglages</h2>
     <div class="form">
+      <label class="field">Code de jumelage
+        <span>Le même code sur le PC (branché au bracelet) et sur le téléphone. Il relie les deux par Internet.</span>
+        <input type="text" id="setCode" autocomplete="off">
+      </label>
+      <div class="tools">
+        <button class="btn-soft" id="copyLink">Copier le lien pour le téléphone</button>
+        <span id="copyMsg" style="align-self:center;color:var(--ink-soft);font-size:17px"></span>
+      </div>
       <label class="field">Prénom de la personne qui porte le bracelet
         <span>Il s’affiche dans les messages, par exemple « Josette a besoin d’aide ».</span>
         <input type="text" id="setName" autocomplete="off" placeholder="Par exemple : Josette">
@@ -309,6 +326,7 @@ const CH_STATUS = '6e7f0002-8f3a-4c2b-9d1e-5a4b3c2d1e0f';
 const CH_EVENT = '6e7f0003-8f3a-4c2b-9d1e-5a4b3c2d1e0f';
 const CH_CMD = '6e7f0004-8f3a-4c2b-9d1e-5a4b3c2d1e0f';
 const $ = id => document.getElementById(id);
+const NTFY = 'https://ntfy.sh/';
 
 const ICONS = {
   off: '<svg width="52" height="52" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M7 7l10 10-5 5V2l5 5L7 17"/><path d="M3 3l18 18"/></svg>',
@@ -335,7 +353,7 @@ const store = {
   set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) {} }
 };
 
-const settings = Object.assign({ name: '', phone: '', sound: true, notif: false, auto: true }, store.get('bracelet_settings', {}));
+const settings = Object.assign({ name: '', phone: '', sound: true, notif: false, auto: true, code: '' }, store.get('bracelet_settings', {}));
 let history = store.get('bracelet_hist', []);
 let link = null;
 let lastStatus = null;
@@ -344,6 +362,11 @@ let currentState = 'off';
 let audioCtx = null;
 let alarmTimer = null;
 let renderedKey = '';
+let staleLimit = 6000;
+const urlCode = new URLSearchParams(location.search).get('code');
+if (urlCode) settings.code = urlCode;
+if (!settings.code) settings.code = Array.from(crypto.getRandomValues(new Uint8Array(8)), b => 'abcdefghjkmnpqrstuvwxyz23456789'[b % 31]).join('');
+store.set('bracelet_settings', settings);
 
 function who() { return settings.name.trim() || 'La personne'; }
 function whoLow() { return settings.name.trim() || 'la personne'; }
@@ -354,11 +377,118 @@ function setConn(mode, title, sub) {
   $('connDot').className = 'dot' + (mode === 'on' ? ' on' : mode === 'wait' ? ' wait' : '');
   $('connTitle').textContent = title;
   $('connSub').textContent = sub;
-  const on = mode === 'on';
-  $('connBtn').textContent = on ? 'Se déconnecter' : 'Se connecter au bracelet';
-  $('connBtn').className = on ? 'btn-soft' : 'btn-main';
-  $('findBtn').disabled = !on;
-  $('testBtn').disabled = !on;
+  const active = mode !== 'off';
+  $('connBtn').textContent = active ? 'Se déconnecter' : 'Bluetooth';
+  $('usbBtn').hidden = active || !('serial' in navigator);
+  $('remoteBtn').hidden = active;
+  $('findBtn').disabled = mode !== 'on';
+  $('testBtn').disabled = mode !== 'on';
+}
+
+function topic() { return 'bracelet-' + settings.code.trim().toLowerCase().replace(/[^a-z0-9]/g, ''); }
+
+async function ntfyPost(msg, opts) {
+  const q = new URLSearchParams();
+  Object.entries(opts || {}).forEach(([k, v]) => q.set(k.toLowerCase(), v));
+  try { await fetch(NTFY + topic() + (q.toString() ? '?' + q : ''), { method: 'POST', body: msg }); } catch (e) {}
+}
+
+function usbRelayLink() {
+  let port = null, reader = null, writer = null, keep = true, es = null, lastPub = 0, lastState = '';
+  const enc = new TextEncoder();
+  async function writeLine(t) { if (writer) { try { await writer.write(enc.encode(t + '\n')); } catch (e) {} } }
+  function handleLine(line) {
+    line = line.trim();
+    if (line.startsWith('S:')) {
+      let st;
+      try { st = JSON.parse(line.slice(2)); } catch (e) { return; }
+      onStatus(st);
+      const now = Date.now();
+      if (st.s !== lastState || now - lastPub > 90000) {
+        lastState = st.s;
+        lastPub = now;
+        ntfyPost('S:' + JSON.stringify(st), { Priority: '1', Tags: 'watch' });
+      }
+    } else if (line.startsWith('E:')) {
+      const code = line.slice(2).trim();
+      addEvent(code);
+      const ev = EVENTS[code];
+      const kind = ev ? ev[0] : 'info';
+      const title = kind === 'alert' ? who() + ' a besoin d’aide' : kind === 'warn' ? 'Chute détectée' : 'Bracelet';
+      ntfyPost('E:' + code, { Priority: kind === 'alert' ? '5' : kind === 'warn' ? '4' : '2', Title: title, Tags: kind === 'alert' ? 'rotating_light' : kind === 'warn' ? 'warning' : 'information_source' });
+    }
+  }
+  async function readLoop() {
+    const dec = new TextDecoderStream();
+    port.readable.pipeTo(dec.writable).catch(() => {});
+    reader = dec.readable.getReader();
+    let buf = '';
+    while (keep) {
+      let r;
+      try { r = await reader.read(); } catch (e) { break; }
+      if (r.done) break;
+      buf += r.value;
+      let i;
+      while ((i = buf.indexOf('\n')) >= 0) { handleLine(buf.slice(0, i)); buf = buf.slice(i + 1); }
+    }
+    if (keep) setConn('wait', 'Câble USB débranché ?', 'Rebranchez le bracelet puis reconnectez.');
+  }
+  function listenCmds() {
+    const since = Math.floor(Date.now() / 1000);
+    es = new EventSource(NTFY + topic() + '/sse');
+    es.onmessage = e => {
+      try {
+        const m = JSON.parse(e.data);
+        if (m.time < since || !m.message || !m.message.startsWith('C:')) return;
+        writeLine(m.message.slice(2));
+      } catch (err) {}
+    };
+  }
+  return {
+    async connect() {
+      port = await navigator.serial.requestPort();
+      await port.open({ baudRate: 115200 });
+      writer = port.writable.getWriter();
+      staleLimit = 6000;
+      setConn('on', 'Bracelet branché à ce PC', 'Code ' + settings.code + ' · laissez cette page ouverte');
+      addEvent('connecte');
+      readLoop();
+      listenCmds();
+      ntfyPost('E:connecte', { Priority: '2' });
+    },
+    disconnect() {
+      keep = false;
+      if (es) es.close();
+      try { reader && reader.cancel(); } catch (e) {}
+      try { writer && writer.releaseLock(); } catch (e) {}
+      setTimeout(() => { try { port && port.close(); } catch (e) {} }, 300);
+    },
+    async send(cmd) { await writeLine(cmd); }
+  };
+}
+
+function remoteLink() {
+  let es = null;
+  return {
+    async connect() {
+      staleLimit = 200000;
+      const since = Math.floor(Date.now() / 1000) - 2;
+      setConn('wait', 'Connexion au relais…', 'Code ' + settings.code);
+      es = new EventSource(NTFY + topic() + '/sse?since=5m');
+      es.onopen = () => setConn('on', 'Suivi à distance', 'Via le PC relié au bracelet · code ' + settings.code);
+      es.onerror = () => setConn('wait', 'Reconnexion…', 'Vérifiez la connexion Internet du téléphone.');
+      es.onmessage = e => {
+        try {
+          const m = JSON.parse(e.data);
+          const t = m.message || '';
+          if (t.startsWith('S:')) onStatus(JSON.parse(t.slice(2)));
+          else if (t.startsWith('E:') && m.time >= since) addEvent(t.slice(2).trim());
+        } catch (err) {}
+      };
+    },
+    disconnect() { if (es) es.close(); staleLimit = 6000; },
+    async send(cmd) { await ntfyPost('C:' + cmd, { Priority: '1' }); }
+  };
 }
 
 function action(label, cls, fn, href) {
@@ -379,7 +509,7 @@ function renderStatus() {
   const card = $('statusCard');
   $('countdown').hidden = true;
   let state = currentState;
-  if (state !== 'off' && Date.now() - lastStatusAt > 6000) state = 'stale';
+  if (state !== 'off' && Date.now() - lastStatusAt > staleLimit) state = 'stale';
   const key = state + '|' + settings.phone + '|' + settings.name;
   const rebuild = key !== renderedKey;
   renderedKey = key;
@@ -390,7 +520,7 @@ function renderStatus() {
   $('statusIcon').innerHTML = ICONS[shown];
   if (state === 'off') {
     $('statusTitle').textContent = 'Bracelet non connecté';
-    $('statusText').textContent = 'Appuyez sur « Se connecter au bracelet » pour voir son état.';
+    $('statusText').textContent = 'Appuyez sur « Suivre le bracelet » pour voir son état.';
   } else if (state === 'stale') {
     $('statusTitle').textContent = 'Le bracelet ne répond plus';
     $('statusText').textContent = 'Il est peut-être trop loin ou éteint. L’application essaie de se reconnecter.';
@@ -607,7 +737,7 @@ function goOffline() {
   lastStatus = null;
   lastStatusAt = 0;
   updateAlarm();
-  setConn('off', 'Bracelet non connecté', 'Le bracelet doit être allumé et à moins de 10 mètres.');
+  setConn('off', 'Bracelet non connecté', 'Sur le téléphone : « Suivre le bracelet ». Sur le PC branché au bracelet : « Brancher en USB ».');
   $('demoBadge').hidden = true;
   $('noBle').hidden = !!navigator.bluetooth;
   $('demoBtn').textContent = 'Essayer le mode démo';
@@ -615,10 +745,25 @@ function goOffline() {
   renderActivity(null);
 }
 
+$('usbBtn').addEventListener('click', async () => {
+  ensureAudio();
+  if (link) return;
+  const l = usbRelayLink();
+  try { await l.connect(); link = l; } catch (e) { setConn('off', 'Connexion USB impossible', 'Choisissez le port du bracelet (souvent COM5) et fermez l’Arduino IDE.'); }
+});
+
+$('remoteBtn').addEventListener('click', async () => {
+  ensureAudio();
+  if (link) return;
+  const l = remoteLink();
+  try { await l.connect(); link = l; } catch (e) { setConn('off', 'Suivi impossible', 'Vérifiez la connexion Internet.'); }
+});
+
 $('connBtn').addEventListener('click', async () => {
   ensureAudio();
   if (link) { link.disconnect(); goOffline(); return; }
   if (!navigator.bluetooth) { $('noBle').hidden = false; return; }
+  $('noBle').hidden = true;
   const l = bleLink();
   try {
     await l.connect();
@@ -644,6 +789,12 @@ $('testBtn').addEventListener('click', () => { send('test'); location.hash = '#a
 $('clearHist').addEventListener('click', () => { history = []; store.set('bracelet_hist', history); renderHistory(); });
 
 $('setName').value = settings.name;
+$('setCode').value = settings.code;
+$('setCode').addEventListener('change', () => { settings.code = $('setCode').value.trim() || settings.code; $('setCode').value = settings.code; store.set('bracelet_settings', settings); });
+$('copyLink').addEventListener('click', async () => {
+  const url = location.origin + location.pathname + '?code=' + encodeURIComponent(settings.code);
+  try { await navigator.clipboard.writeText(url); $('copyMsg').textContent = 'Lien copié : envoyez-le sur le téléphone.'; } catch (e) { $('copyMsg').textContent = url; }
+});
 $('setPhone').value = settings.phone;
 $('setSound').checked = settings.sound;
 $('setAuto').checked = settings.auto !== false;
@@ -671,7 +822,7 @@ $('setNotif').addEventListener('change', async e => {
   store.set('bracelet_settings', settings);
 });
 
-if (!navigator.bluetooth) $('noBle').hidden = false;
+setConn('off', 'Bracelet non connecté', 'Sur le téléphone : « Suivre le bracelet ». Sur le PC branché au bracelet : « Brancher en USB ».');
 saveSettings();
 renderHistory();
 renderActivity(null);
