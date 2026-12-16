@@ -407,6 +407,7 @@ const ASR_MODEL = 'Xenova/whisper-base';
 let asr = null;
 let asrLoading = null;
 let asrState = '';
+const VOICE_PP = 45;
 
 function loadAsr() {
   if (asr) return Promise.resolve(asr);
@@ -430,15 +431,25 @@ function decodeAudio(parts, rate) {
   let mean = 0;
   for (let i = 0; i < n; i++) mean += raw[i];
   mean /= n || 1;
-  const x = new Float32Array(n);
+  const frame = Math.round(rate * 0.05);
+  let first = -1, last = -1, active = 0;
+  for (let f = 0; f * frame < n; f++) {
+    let mn = 255, mx = 0;
+    for (let i = f * frame; i < Math.min(n, (f + 1) * frame); i++) { if (raw[i] < mn) mn = raw[i]; if (raw[i] > mx) mx = raw[i]; }
+    if (mx - mn > VOICE_PP) { active++; if (first < 0) first = f; last = f; }
+  }
+  if (active < 2) return null;
+  const a0 = Math.max(0, (first - 8) * frame), a1 = Math.min(n, (last + 9) * frame);
+  const x = new Float32Array(a1 - a0);
   let peak = 0;
-  for (let i = 0; i < n; i++) { x[i] = (raw[i] - mean) / 128; peak = Math.max(peak, Math.abs(x[i])); }
+  for (let i = a0; i < a1; i++) { x[i - a0] = (raw[i] - mean) / 128; peak = Math.max(peak, Math.abs(x[i - a0])); }
+  const m = x.length;
   const ratio = 16000 / rate;
-  const out = new Float32Array(Math.floor(n * ratio));
+  const out = new Float32Array(Math.floor(m * ratio));
   const gain = peak > 0 ? Math.min(0.9 / peak, 20) : 1;
   for (let j = 0; j < out.length; j++) {
     const p = j / ratio, i0 = Math.floor(p), f = p - i0;
-    out[j] = (x[i0] * (1 - f) + x[Math.min(i0 + 1, n - 1)] * f) * gain;
+    out[j] = (x[i0] * (1 - f) + x[Math.min(i0 + 1, m - 1)] * f) * gain;
   }
   return out;
 }
@@ -508,9 +519,10 @@ function usbRelayLink() {
     busy = true;
     try {
       const pcm = decodeAudio(a.parts, a.rate);
+      if (!pcm) { report('Pas de réponse entendue. On attend la fin des 30 s.'); return; }
       const model = await loadAsr();
       if (currentState !== 'check') return;
-      const r = await model(pcm, { language: 'french', task: 'transcribe' });
+      const r = await model(pcm, { language: 'french', task: 'transcribe', max_new_tokens: 24 });
       const text = (r && r.text ? r.text : '').trim();
       const verdict = classifyAnswer(text);
       if (currentState !== 'check') return;
