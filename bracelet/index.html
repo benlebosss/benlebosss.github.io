@@ -403,7 +403,7 @@ async function ntfyPost(msg, opts) {
 }
 
 const ASR_LIB = 'https://cdn.jsdelivr.net/npm/@huggingface/transformers@4.3.2';
-const ASR_MODEL = 'Xenova/whisper-base';
+const ASR_MODEL = 'Xenova/whisper-tiny';
 let asr = null;
 let asrLoading = null;
 let asrState = '';
@@ -519,17 +519,18 @@ function usbRelayLink() {
     busy = true;
     try {
       const pcm = decodeAudio(a.parts, a.rate);
-      if (!pcm) { report('Pas de réponse entendue. On attend la fin des 30 s.'); return; }
+      if (!pcm) { writeLine('unclear'); report('Pas de réponse entendue. On attend la fin des 30 s.'); return; }
       const model = await loadAsr();
       if (currentState !== 'check') return;
-      const r = await model(pcm, { language: 'french', task: 'transcribe', max_new_tokens: 24 });
+      const r = await model(pcm, { language: 'french', task: 'transcribe', max_new_tokens: 16 });
       const text = (r && r.text ? r.text : '').trim();
       const verdict = classifyAnswer(text);
       if (currentState !== 'check') return;
       if (verdict === 'ok') { report('Réponse entendue : « ' + text + ' » → pas besoin d’aide.'); writeLine('okvoix'); }
       else if (verdict === 'help') { report('Réponse entendue : « ' + text + ' » → demande d’aide.', '4'); writeLine('help'); }
-      else report(text ? 'Réponse pas claire : « ' + text + ' ». On attend la fin des 30 s.' : 'Pas de réponse entendue. On attend la fin des 30 s.');
+      else { writeLine('unclear'); report(text ? 'Réponse pas claire : « ' + text + ' ». On attend la fin des 30 s.' : 'Pas de réponse entendue. On attend la fin des 30 s.'); }
     } catch (e) {
+      writeLine('unclear');
       report('Reconnaissance vocale indisponible (' + (e && e.message ? e.message : e) + ').');
     } finally {
       busy = false;
