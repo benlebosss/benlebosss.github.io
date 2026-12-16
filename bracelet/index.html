@@ -300,8 +300,8 @@ input[type=text]:focus, input[type=tel]:focus { outline: none; border-color: var
         <input type="tel" id="setPhone" autocomplete="off" placeholder="06 12 34 56 78">
       </label>
       <label class="field">E-mail d’alerte (iPhone)
-        <span>À l’alerte, le PC envoie un e-mail « ALERTE BRACELET » à cette adresse. Un raccourci de l’iPhone appelle alors le proche tout seul.</span>
-        <input type="email" id="setAlertMail" autocomplete="off" placeholder="prenom@icloud.com">
+        <span>À l’alerte, le PC envoie un e-mail « ALERTE BRACELET » à ces adresses (séparées par une virgule ; les suivantes reçoivent une copie). Un raccourci de l’iPhone appelle alors le proche tout seul.</span>
+        <input type="text" id="setAlertMail" autocomplete="off" placeholder="adresse activée, adresse iCloud">
       </label>
       <button type="button" class="btn-soft" id="testMail">Envoyer un e-mail de test</button>
       <p id="mailMsg" style="margin:0;color:var(--ink-soft);font-size:17px"></p>
@@ -556,16 +556,20 @@ async function autoPhoneCall() {
 const MAIL_SUBJECT = 'ALERTE BRACELET';
 
 async function sendAlertMail(test) {
-  const to = (settings.alertMail || '').trim();
-  if (!/^[^@\s]+@[^@\s]+\.[a-z]{2,}$/i.test(to)) return 'Pas d’adresse e-mail d’alerte dans Réglages.';
+  const list = (settings.alertMail || '').split(/[,;\s]+/).filter(a => /^[^@\s]+@[^@\s]+\.[a-z]{2,}$/i.test(a));
+  if (!list.length) return 'Pas d’adresse e-mail d’alerte dans Réglages.';
+  const to = list[0];
   const body = {
     _subject: MAIL_SUBJECT + (test ? ' (test)' : ''),
     _template: 'basic',
     _captcha: 'false',
+    _cc: list.slice(1).join(','),
     message: (test ? 'Test : ' : '') + who() + ' est tombé(e) et a besoin d’aide. ' + new Date().toLocaleTimeString('fr-FR')
   };
   try {
-    const r = await fetch('https://formsubmit.co/ajax/' + encodeURIComponent(to), { method: 'POST', headers: { 'Content-Type': 'application/json', Accept: 'application/json' }, body: JSON.stringify(body) });
+    const ctl = new AbortController();
+    setTimeout(() => ctl.abort(), 90000);
+    const r = await fetch('https://formsubmit.co/ajax/' + encodeURIComponent(to), { signal: ctl.signal, method: 'POST', headers: { 'Content-Type': 'application/json', Accept: 'application/json' }, body: JSON.stringify(body) });
     const j = await r.json().catch(() => ({}));
     if (r.ok && String(j.success) === 'true') return '';
     return j.message || ('Envoi refusé (' + r.status + ')');
