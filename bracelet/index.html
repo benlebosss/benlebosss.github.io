@@ -415,7 +415,15 @@ function loadAsr() {
   asrState = 'chargement';
   asrLoading = (async () => {
     const t = await import(ASR_LIB);
-    asr = await t.pipeline('automatic-speech-recognition', ASR_MODEL);
+    let m = null;
+    if (navigator.gpu) {
+      try {
+        if (await navigator.gpu.requestAdapter()) m = await t.pipeline('automatic-speech-recognition', ASR_MODEL, { device: 'webgpu', dtype: 'fp32' });
+      } catch (e) { m = null; }
+    }
+    if (!m) m = await t.pipeline('automatic-speech-recognition', ASR_MODEL);
+    await m(new Float32Array(16000), { language: 'french', task: 'transcribe', max_new_tokens: 4 });
+    asr = m;
     asrState = 'prête';
     return asr;
   })().catch(e => { asrLoading = null; asrState = 'erreur'; throw e; });
