@@ -299,8 +299,14 @@ input[type=text]:focus, input[type=tel]:focus { outline: none; border-color: var
         <span>Un bouton « Appeler » apparaît en cas de chute.</span>
         <input type="tel" id="setPhone" autocomplete="off" placeholder="06 12 34 56 78">
       </label>
+      <label class="field">Clé d’appel automatique (sur le PC)
+        <span>Avec cette clé ntfy, le PC appelle le proche tout seul dès l’alerte, sans appuyer sur rien (jusqu’à 3 appels, toutes les 2 min).</span>
+        <input type="password" id="setCallKey" autocomplete="off" placeholder="tk_…">
+      </label>
+      <button type="button" class="btn-soft" id="testCall">Tester l’appel automatique</button>
+      <p id="callMsg" style="margin:0;color:var(--ink-soft);font-size:17px"></p>
       <label class="switch">
-        <div>Appeler automatiquement le proche<span>En cas d’alerte, le téléphone compose le numéro ci-dessus (l’iPhone demande de confirmer l’appel).</span></div>
+        <div>Ouvrir l’appel sur ce téléphone<span>En cas d’alerte, ce téléphone compose aussi le numéro ci-dessus.</span></div>
         <input type="checkbox" id="setAuto" checked>
       </label>
       <label class="switch">
@@ -341,7 +347,8 @@ const EVENTS = {
   chute_test: ['warn', 'Test : chute simulée depuis l’application.'],
   ok_bouton: ['ok', '{name} a répondu que tout va bien (bouton).'],
   ok_proche: ['ok', 'Un proche a confirmé que tout va bien.'],
-  ok_voix: ['ok', '{name} a répondu à voix haute après la chute.'],
+  ok_voix: ['ok', '{name} a répondu « non » : pas besoin d’aide.'],
+  aide_voix: ['alert', '{name} a demandé de l’aide à voix haute.'],
   ok_mouvement: ['ok', '{name} s’est relevé(e) et bouge normalement.'],
   alerte: ['alert', 'Pas de réponse après la chute : alerte déclenchée.'],
   sos: ['alert', '{name} a demandé de l’aide (bouton maintenu).'],
@@ -355,7 +362,7 @@ const store = {
   set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) {} }
 };
 
-const settings = Object.assign({ name: '', phone: '', sound: true, notif: false, auto: true, code: '' }, store.get('bracelet_settings', {}));
+const settings = Object.assign({ name: '', phone: '', sound: true, notif: false, auto: true, code: '', callKey: '' }, store.get('bracelet_settings', {}));
 let history = store.get('bracelet_hist', []);
 let link = null;
 let lastStatus = null;
@@ -395,12 +402,137 @@ async function ntfyPost(msg, opts) {
   try { await fetch(NTFY + topic() + (q.toString() ? '?' + q : ''), { method: 'POST', body: msg }); } catch (e) {}
 }
 
+const ASR_LIB = 'https://cdn.jsdelivr.net/npm/@huggingface/transformers@4.3.2';
+const ASR_MODEL = 'Xenova/whisper-base';
+let asr = null;
+let asrLoading = null;
+let asrState = '';
+
+function loadAsr() {
+  if (asr) return Promise.resolve(asr);
+  if (asrLoading) return asrLoading;
+  asrState = 'chargement';
+  asrLoading = (async () => {
+    const t = await import(ASR_LIB);
+    asr = await t.pipeline('automatic-speech-recognition', ASR_MODEL);
+    asrState = 'prête';
+    return asr;
+  })().catch(e => { asrLoading = null; asrState = 'erreur'; throw e; });
+  return asrLoading;
+}
+
+function decodeAudio(parts, rate) {
+  const chunks = parts.map(b => Uint8Array.from(atob(b), c => c.charCodeAt(0)));
+  const n = chunks.reduce((a, c) => a + c.length, 0);
+  const raw = new Uint8Array(n);
+  let o = 0;
+  chunks.forEach(c => { raw.set(c, o); o += c.length; });
+  let mean = 0;
+  for (let i = 0; i < n; i++) mean += raw[i];
+  mean /= n || 1;
+  const x = new Float32Array(n);
+  let peak = 0;
+  for (let i = 0; i < n; i++) { x[i] = (raw[i] - mean) / 128; peak = Math.max(peak, Math.abs(x[i])); }
+  const ratio = 16000 / rate;
+  const out = new Float32Array(Math.floor(n * ratio));
+  const gain = peak > 0 ? Math.min(0.9 / peak, 20) : 1;
+  for (let j = 0; j < out.length; j++) {
+    const p = j / ratio, i0 = Math.floor(p), f = p - i0;
+    out[j] = (x[i0] * (1 - f) + x[Math.min(i0 + 1, n - 1)] * f) * gain;
+  }
+  return out;
+}
+
+function classifyAnswer(text) {
+  const t = ' ' + text.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[’`]/g, "'").replace(/[^a-z' ]/g, ' ').replace(/\s+/g, ' ') + ' ';
+  if (/secours|aidez|a l'aide|aide moi|appele[rz] |urgence|j'ai mal|help/.test(t)) return 'help';
+  if (/pas besoin| non |ca va|tout va bien|je vais bien/.test(t)) return 'ok';
+  if (/ oui |besoin d'aide|besoin d aide/.test(t)) return 'help';
+  return null;
+}
+
+function e164(p) {
+  let d = (p || '').replace(/[^\d+]/g, '');
+  if (d.startsWith('00')) d = '+' + d.slice(2);
+  if (/^0\d{9}$/.test(d)) d = '+33' + d.slice(1);
+  return d;
+}
+
+let callTimer = null;
+let callCount = 0;
+
+async function autoPhoneCall() {
+  const key = (settings.callKey || '').trim();
+  const num = e164(settings.phone);
+  if (!key || !/^\+\d{8,15}$/.test(num)) return 'Pas de clé d’appel ou de numéro valide dans Réglages.';
+  const auth = btoa('Bearer ' + key).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+  const name = settings.name.trim() || 'The wearer';
+  const msg = 'Emergency alert from the fall bracelet. ' + name + ' has fallen and needs help. Please check on ' + name + ' now, or call 15.';
+  const q = new URLSearchParams({ call: num, auth, title: 'Fall alert', priority: '5' });
+  try {
+    const r = await fetch(NTFY + topic() + '?' + q, { method: 'POST', body: msg });
+    if (r.ok) return '';
+    let why = '';
+    try { why = (await r.json()).error || ''; } catch (e) {}
+    return 'Appel refusé (' + r.status + ') ' + why;
+  } catch (e) {
+    return 'Appel impossible : pas de connexion Internet ?';
+  }
+}
+
+function startCalls() {
+  if (callTimer) return;
+  callCount = 0;
+  const go = async () => {
+    if (currentState !== 'alert' || callCount >= 3) { stopCalls(); return; }
+    callCount++;
+    const err = await autoPhoneCall();
+    const msg = err ? 'Appel automatique non passé : ' + err : 'Appel automatique n°' + callCount + ' lancé vers ' + e164(settings.phone) + '.';
+    addEvent(msg);
+    ntfyPost('E:' + msg, { Priority: '3' });
+    if (err) stopCalls();
+  };
+  go();
+  callTimer = setInterval(go, 120000);
+}
+
+function stopCalls() { clearInterval(callTimer); callTimer = null; }
+
 function usbRelayLink() {
-  let port = null, reader = null, writer = null, keep = true, es = null, lastPub = 0, lastState = '';
+  let port = null, reader = null, writer = null, keep = true, es = null, lastPub = 0, lastState = '', audio = null, busy = false;
   const enc = new TextEncoder();
   async function writeLine(t) { if (writer) { try { await writer.write(enc.encode(t + '\n')); } catch (e) {} } }
+  function report(msg, prio) { addEvent(msg); ntfyPost('E:' + msg, { Priority: prio || '2' }); }
+  async function handleAnswer(a) {
+    if (busy || currentState !== 'check') return;
+    busy = true;
+    try {
+      const pcm = decodeAudio(a.parts, a.rate);
+      const model = await loadAsr();
+      if (currentState !== 'check') return;
+      const r = await model(pcm, { language: 'french', task: 'transcribe' });
+      const text = (r && r.text ? r.text : '').trim();
+      const verdict = classifyAnswer(text);
+      if (currentState !== 'check') return;
+      if (verdict === 'ok') { report('Réponse entendue : « ' + text + ' » → pas besoin d’aide.'); writeLine('okvoix'); }
+      else if (verdict === 'help') { report('Réponse entendue : « ' + text + ' » → demande d’aide.', '4'); writeLine('help'); }
+      else report(text ? 'Réponse pas claire : « ' + text + ' ». On attend la fin des 30 s.' : 'Pas de réponse entendue. On attend la fin des 30 s.');
+    } catch (e) {
+      report('Reconnaissance vocale indisponible (' + (e && e.message ? e.message : e) + ').');
+    } finally {
+      busy = false;
+    }
+  }
   function handleLine(line) {
     line = line.trim();
+    if (line.startsWith('A:')) {
+      const p = line.slice(2);
+      if (p.startsWith('start')) audio = { rate: parseInt(p.split(' ')[1], 10) || 8000, parts: [] };
+      else if (p === 'end') { if (audio) handleAnswer(audio); audio = null; }
+      else if (audio) audio.parts.push(p);
+      return;
+    }
+    if (line.startsWith('D:')) return;
     if (line.startsWith('S:')) {
       let st;
       try { st = JSON.parse(line.slice(2)); } catch (e) { return; }
@@ -414,6 +546,7 @@ function usbRelayLink() {
     } else if (line.startsWith('E:')) {
       const code = line.slice(2).trim();
       addEvent(code);
+      if (code === 'alerte' || code === 'sos' || code === 'aide_voix') startCalls();
       const ev = EVENTS[code];
       const kind = ev ? ev[0] : 'info';
       const title = kind === 'alert' ? who() + ' a besoin d’aide' : kind === 'warn' ? 'Chute détectée' : 'Bracelet';
@@ -455,6 +588,9 @@ function usbRelayLink() {
       setConn('on', 'Bracelet branché à ce PC', 'Code ' + settings.code + ' · laissez cette page ouverte');
       addEvent('connecte');
       readLoop();
+      setConn('on', 'Bracelet branché à ce PC', 'Code ' + settings.code + ' · chargement de la reconnaissance vocale…');
+      loadAsr().then(() => setConn('on', 'Bracelet branché à ce PC', 'Code ' + settings.code + ' · reconnaissance vocale prête · laissez cette page ouverte'))
+        .catch(e => setConn('on', 'Bracelet branché à ce PC', 'Code ' + settings.code + ' · reconnaissance vocale non chargée'));
       listenCmds();
       ntfyPost('E:connecte', { Priority: '2' });
     },
@@ -596,7 +732,7 @@ function onStatus(st) {
   currentState = st.s || 'ok';
   if (prev !== currentState) updateAlarm();
   if (prev !== 'alert' && currentState === 'alert') autoCall();
-  if (currentState !== 'alert') { procheCalledAt = 0; const e = document.getElementById('escalate'); if (e) e.remove(); }
+  if (currentState !== 'alert') { stopCalls(); procheCalledAt = 0; const e = document.getElementById('escalate'); if (e) e.remove(); }
   renderStatus();
   renderActivity(st);
 }
@@ -827,6 +963,7 @@ $('copyLink').addEventListener('click', async () => {
   try { await navigator.clipboard.writeText(url); $('copyMsg').textContent = 'Lien copié : envoyez-le sur le téléphone.'; } catch (e) { $('copyMsg').textContent = url; }
 });
 $('setPhone').value = settings.phone;
+$('setCallKey').value = settings.callKey || '';
 $('setSound').checked = settings.sound;
 $('setAuto').checked = settings.auto !== false;
 $('setNotif').checked = settings.notif && 'Notification' in window && Notification.permission === 'granted';
@@ -834,13 +971,19 @@ $('setNotif').checked = settings.notif && 'Notification' in window && Notificati
 function saveSettings() {
   settings.name = $('setName').value;
   settings.phone = $('setPhone').value;
+  settings.callKey = $('setCallKey').value.trim();
   settings.sound = $('setSound').checked;
   settings.auto = $('setAuto').checked;
   store.set('bracelet_settings', settings);
   $('brandName').textContent = settings.name.trim() ? 'Bracelet de ' + settings.name.trim() : 'Suivi du bracelet';
   renderStatus();
 }
-['setName', 'setPhone'].forEach(id => $(id).addEventListener('input', saveSettings));
+$('testCall').addEventListener('click', async () => {
+  $('callMsg').textContent = 'Appel en cours…';
+  const err = await autoPhoneCall();
+  $('callMsg').textContent = err || 'Appel lancé : le téléphone du proche va sonner.';
+});
+['setName', 'setPhone', 'setCallKey'].forEach(id => $(id).addEventListener('input', saveSettings));
 $('setAuto').addEventListener('change', saveSettings);
 $('setSound').addEventListener('change', () => { saveSettings(); if (!settings.sound) { clearInterval(alarmTimer); alarmTimer = null; } else updateAlarm(); });
 $('setNotif').addEventListener('change', async e => {
