@@ -1,0 +1,681 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#F6F4EF">
+<title>Suivi du bracelet</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Atkinson+Hyperlegible:wght@400;700&display=swap" rel="stylesheet">
+<style>
+:root {
+  --bg: #F6F4EF;
+  --card: #FFFFFF;
+  --ink: #1F2A2E;
+  --ink-soft: #4A5A5F;
+  --line: #E2DED5;
+  --accent: #2F6F6A;
+  --accent-ink: #FFFFFF;
+  --ok: #2E7D5B;
+  --ok-bg: #E6F2EC;
+  --warn: #8A5A00;
+  --warn-bg: #FBF1DC;
+  --alert: #A33A2C;
+  --alert-bg: #F9E5E1;
+  --off: #5E6B70;
+  --off-bg: #ECEBE6;
+  --radius: 22px;
+}
+* { box-sizing: border-box; }
+html { scroll-behavior: smooth; scrollbar-width: none; }
+html::-webkit-scrollbar, body::-webkit-scrollbar { display: none; }
+body {
+  margin: 0;
+  background: var(--bg);
+  color: var(--ink);
+  font-family: 'Atkinson Hyperlegible', 'Segoe UI', Arial, sans-serif;
+  font-size: 20px;
+  line-height: 1.5;
+}
+header {
+  position: sticky;
+  top: 0;
+  z-index: 10;
+  background: rgba(246, 244, 239, 0.96);
+  border-bottom: 1px solid var(--line);
+}
+.bar {
+  max-width: 980px;
+  margin: 0 auto;
+  padding: 14px 20px;
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  flex-wrap: wrap;
+}
+.brand { display: flex; align-items: center; gap: 12px; font-weight: 700; font-size: 22px; margin-right: auto; }
+.brand-mark { width: 38px; height: 38px; border-radius: 12px; background: var(--accent); display: grid; place-items: center; }
+nav { display: flex; gap: 6px; flex-wrap: wrap; }
+nav a {
+  color: var(--ink);
+  text-decoration: none;
+  font-weight: 700;
+  font-size: 18px;
+  padding: 10px 16px;
+  border-radius: 999px;
+}
+nav a:hover, nav a:focus-visible { background: var(--off-bg); outline: none; }
+main { max-width: 980px; margin: 0 auto; padding: 24px 20px 80px; }
+section { scroll-margin-top: 110px; margin-bottom: 44px; }
+h2 { font-size: 28px; margin: 0 0 16px; }
+.conn {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  flex-wrap: wrap;
+  background: var(--card);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  padding: 16px 20px;
+  margin-bottom: 20px;
+}
+.dot { width: 16px; height: 16px; border-radius: 50%; background: var(--off); flex: none; }
+.dot.on { background: var(--ok); }
+.dot.wait { background: #C08A1E; }
+.conn-text { flex: 1; min-width: 200px; }
+.conn-text b { display: block; font-size: 20px; }
+.conn-text span { color: var(--ink-soft); font-size: 17px; }
+button, .btn {
+  font: inherit;
+  font-weight: 700;
+  font-size: 19px;
+  border: 0;
+  border-radius: 16px;
+  padding: 14px 22px;
+  cursor: pointer;
+  text-decoration: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  min-height: 56px;
+}
+.btn-main { background: var(--accent); color: var(--accent-ink); }
+.btn-soft { background: var(--off-bg); color: var(--ink); }
+.btn-ok { background: var(--ok); color: #fff; }
+.btn-alert { background: var(--alert); color: #fff; }
+.btn-line { background: transparent; color: var(--ink); border: 2px solid var(--ink-soft); }
+button:focus-visible, .btn:focus-visible { outline: 3px solid var(--accent); outline-offset: 3px; }
+button:disabled { opacity: 0.45; cursor: not-allowed; }
+.status {
+  border-radius: var(--radius);
+  padding: 32px 28px;
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 24px;
+  align-items: center;
+  border: 2px solid transparent;
+  transition: background 0.4s, border-color 0.4s;
+}
+.status.off { background: var(--off-bg); border-color: #D6D4CC; }
+.status.ok { background: var(--ok-bg); border-color: #BFDCCB; }
+.status.check { background: var(--warn-bg); border-color: #EBCF95; }
+.status.alert { background: var(--alert-bg); border-color: #E7B2A8; }
+.status-icon { width: 96px; height: 96px; border-radius: 50%; display: grid; place-items: center; background: #fff; }
+.status.off .status-icon { color: var(--off); }
+.status.ok .status-icon { color: var(--ok); }
+.status.check .status-icon { color: var(--warn); }
+.status.alert .status-icon { color: var(--alert); }
+.status h1 { margin: 0 0 6px; font-size: 40px; line-height: 1.15; }
+.status.off h1 { color: var(--off); }
+.status.ok h1 { color: var(--ok); }
+.status.check h1 { color: var(--warn); }
+.status.alert h1 { color: var(--alert); }
+.status p { margin: 0; font-size: 21px; color: var(--ink); }
+.countdown { font-size: 56px; font-weight: 700; color: var(--warn); line-height: 1; margin-top: 10px; }
+.actions { grid-column: 1 / -1; display: flex; gap: 12px; flex-wrap: wrap; }
+.actions:empty { display: none; }
+.last { color: var(--ink-soft); font-size: 18px; margin: 12px 4px 0; }
+.tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 16px; }
+.tile { background: var(--card); border: 1px solid var(--line); border-radius: var(--radius); padding: 22px; }
+.tile h3 { margin: 0 0 4px; font-size: 18px; color: var(--ink-soft); font-weight: 700; }
+.tile .val { font-size: 30px; font-weight: 700; margin-bottom: 12px; }
+.meter { height: 14px; border-radius: 999px; background: var(--off-bg); overflow: hidden; }
+.meter > i { display: block; height: 100%; width: 0; background: var(--accent); border-radius: 999px; transition: width 0.5s; }
+.hist { list-style: none; margin: 0; padding: 0; background: var(--card); border: 1px solid var(--line); border-radius: var(--radius); }
+.hist li { display: grid; grid-template-columns: 14px 92px 1fr; gap: 14px; align-items: baseline; padding: 16px 20px; border-top: 1px solid var(--line); }
+.hist li:first-child { border-top: 0; }
+.hist .tag { width: 14px; height: 14px; border-radius: 50%; align-self: center; }
+.hist .t { color: var(--ink-soft); font-size: 17px; }
+.hist .empty { display: block; color: var(--ink-soft); padding: 20px; }
+.tag.ok { background: var(--ok); }
+.tag.warn { background: #C08A1E; }
+.tag.alert { background: var(--alert); }
+.tag.info { background: var(--off); }
+.row-end { display: flex; justify-content: flex-end; margin-top: 12px; }
+.form { background: var(--card); border: 1px solid var(--line); border-radius: var(--radius); padding: 24px; display: grid; gap: 20px; }
+label.field { display: grid; gap: 6px; font-weight: 700; }
+label.field span { font-weight: 400; color: var(--ink-soft); font-size: 17px; }
+input[type=text], input[type=tel] {
+  font: inherit;
+  font-size: 20px;
+  padding: 14px 16px;
+  border-radius: 14px;
+  border: 2px solid var(--line);
+  background: var(--bg);
+  color: var(--ink);
+}
+input[type=text]:focus, input[type=tel]:focus { outline: none; border-color: var(--accent); }
+.switch { display: flex; align-items: center; justify-content: space-between; gap: 16px; font-weight: 700; }
+.switch span { font-weight: 400; color: var(--ink-soft); font-size: 17px; display: block; }
+.switch input { width: 30px; height: 30px; accent-color: var(--accent); flex: none; }
+.tools { display: flex; gap: 12px; flex-wrap: wrap; }
+.note { background: var(--warn-bg); border: 1px solid #EBCF95; color: #5C3D00; border-radius: 16px; padding: 14px 18px; margin-bottom: 20px; font-size: 18px; }
+.note[hidden] { display: none; }
+.demo-badge { white-space: nowrap; background: #E8E2F5; color: #3E2F73; font-weight: 700; font-size: 16px; padding: 6px 12px; border-radius: 999px; }
+.demo-badge[hidden] { display: none; }
+@media (max-width: 620px) {
+  body { font-size: 19px; }
+  .status { grid-template-columns: 1fr; text-align: center; padding: 26px 20px; }
+  .status-icon { margin: 0 auto; }
+  .status h1 { font-size: 32px; }
+  .actions { flex-direction: column; }
+  .actions > * { width: 100%; }
+  .hist li { grid-template-columns: 14px 1fr; }
+  .hist .t { grid-column: 2; }
+  .hist .m { grid-column: 2; }
+  .bar { padding: 10px 14px; gap: 8px; }
+  .brand { font-size: 19px; width: 100%; }
+  .brand-mark { width: 32px; height: 32px; }
+  nav { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; width: 100%; }
+  nav::-webkit-scrollbar { display: none; }
+  nav { gap: 2px; }
+  nav a { padding: 8px 9px; font-size: 16px; white-space: nowrap; }
+  .conn button { width: 100%; }
+}
+@media (prefers-reduced-motion: reduce) {
+  html { scroll-behavior: auto; }
+  * { transition: none !important; }
+}
+</style>
+</head>
+<body>
+<header>
+  <div class="bar">
+    <div class="brand">
+      <div class="brand-mark" aria-hidden="true">
+        <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M12 21s-7-4.5-7-11a7 7 0 0 1 14 0c0 6.5-7 11-7 11z"/><path d="M9 10.5l2 2 4-4"/></svg>
+      </div>
+      <span id="brandName">Suivi du bracelet</span>
+      <span class="demo-badge" id="demoBadge" hidden>Mode démo</span>
+    </div>
+    <nav aria-label="Sections">
+      <a href="#accueil">Accueil</a>
+      <a href="#activite">Activité</a>
+      <a href="#historique">Historique</a>
+      <a href="#reglages">Réglages</a>
+    </nav>
+  </div>
+</header>
+
+<main>
+  <section id="accueil" aria-label="État du bracelet">
+    <div class="note" id="noBle" hidden>Ce navigateur ne gère pas le Bluetooth. Utilisez Google Chrome ou Microsoft Edge sur ordinateur ou sur Android. Sur iPhone, utilisez l’application gratuite « Bluefy ». Le mode démo fonctionne partout.</div>
+
+    <div class="conn">
+      <div class="dot" id="connDot"></div>
+      <div class="conn-text">
+        <b id="connTitle">Bracelet non connecté</b>
+        <span id="connSub">Le bracelet doit être allumé et à moins de 10 mètres.</span>
+      </div>
+      <button class="btn-main" id="connBtn">Se connecter au bracelet</button>
+    </div>
+
+    <div class="status off" id="statusCard" role="status" aria-live="polite">
+      <div class="status-icon" id="statusIcon" aria-hidden="true"></div>
+      <div>
+        <h1 id="statusTitle">Bracelet non connecté</h1>
+        <p id="statusText">Appuyez sur « Se connecter au bracelet » pour voir son état.</p>
+        <div class="countdown" id="countdown" hidden></div>
+      </div>
+      <div class="actions" id="actions"></div>
+    </div>
+    <p class="last" id="lastSeen"></p>
+  </section>
+
+  <section id="activite" aria-label="Activité">
+    <h2>Activité en direct</h2>
+    <div class="tiles">
+      <div class="tile">
+        <h3>Mouvement</h3>
+        <div class="val" id="moveVal">—</div>
+        <div class="meter"><i id="moveBar"></i></div>
+      </div>
+      <div class="tile">
+        <h3>Son autour du bracelet</h3>
+        <div class="val" id="soundVal">—</div>
+        <div class="meter"><i id="soundBar"></i></div>
+      </div>
+      <div class="tile">
+        <h3>Bracelet</h3>
+        <div class="val" id="upVal">—</div>
+        <div id="sensorVal" style="color:var(--ink-soft);font-size:18px">—</div>
+      </div>
+    </div>
+  </section>
+
+  <section id="historique" aria-label="Historique">
+    <h2>Historique</h2>
+    <ul class="hist" id="hist"></ul>
+    <div class="row-end"><button class="btn-soft" id="clearHist">Effacer l’historique</button></div>
+  </section>
+
+  <section id="reglages" aria-label="Réglages">
+    <h2>Réglages</h2>
+    <div class="form">
+      <label class="field">Prénom de la personne qui porte le bracelet
+        <span>Il s’affiche dans les messages, par exemple « Josette a besoin d’aide ».</span>
+        <input type="text" id="setName" autocomplete="off" placeholder="Par exemple : Josette">
+      </label>
+      <label class="field">Téléphone du proche à appeler
+        <span>Un bouton « Appeler » apparaît en cas de chute.</span>
+        <input type="tel" id="setPhone" autocomplete="off" placeholder="06 12 34 56 78">
+      </label>
+      <label class="switch">
+        <div>Appeler automatiquement le proche<span>En cas d’alerte, le téléphone compose le numéro ci-dessus (l’iPhone demande de confirmer l’appel).</span></div>
+        <input type="checkbox" id="setAuto" checked>
+      </label>
+      <label class="switch">
+        <div>Son d’alerte sur cet appareil<span>Cet écran sonne si une alerte se déclenche.</span></div>
+        <input type="checkbox" id="setSound" checked>
+      </label>
+      <label class="switch">
+        <div>Notifications<span>Prévenir même si la page est en arrière-plan.</span></div>
+        <input type="checkbox" id="setNotif">
+      </label>
+      <div class="tools">
+        <button class="btn-soft" id="findBtn" disabled>Faire sonner le bracelet</button>
+        <button class="btn-soft" id="testBtn" disabled>Simuler une chute (test)</button>
+        <button class="btn-line" id="demoBtn">Essayer le mode démo</button>
+      </div>
+    </div>
+  </section>
+</main>
+
+<script>
+const SVC = '6e7f0001-8f3a-4c2b-9d1e-5a4b3c2d1e0f';
+const CH_STATUS = '6e7f0002-8f3a-4c2b-9d1e-5a4b3c2d1e0f';
+const CH_EVENT = '6e7f0003-8f3a-4c2b-9d1e-5a4b3c2d1e0f';
+const CH_CMD = '6e7f0004-8f3a-4c2b-9d1e-5a4b3c2d1e0f';
+const $ = id => document.getElementById(id);
+
+const ICONS = {
+  off: '<svg width="52" height="52" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M7 7l10 10-5 5V2l5 5L7 17"/><path d="M3 3l18 18"/></svg>',
+  ok: '<svg width="56" height="56" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>',
+  check: '<svg width="52" height="52" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>',
+  alert: '<svg width="52" height="52" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l9.5 17h-19z"/><path d="M12 10v4"/><path d="M12 17.5v.5"/></svg>'
+};
+
+const EVENTS = {
+  demarrage: ['info', 'Le bracelet vient de s’allumer.'],
+  chute: ['warn', 'Chute détectée. Le bracelet demande si tout va bien.'],
+  chute_test: ['warn', 'Test : chute simulée depuis l’application.'],
+  ok_bouton: ['ok', '{name} a répondu que tout va bien (bouton).'],
+  ok_proche: ['ok', 'Un proche a confirmé que tout va bien.'],
+  alerte: ['alert', 'Pas de réponse après la chute : alerte déclenchée.'],
+  sos: ['alert', '{name} a demandé de l’aide (bouton maintenu).'],
+  sonnerie: ['info', 'Le bracelet a sonné pour être retrouvé.'],
+  connecte: ['info', 'Application connectée au bracelet.'],
+  perdu: ['info', 'Connexion au bracelet perdue.']
+};
+
+const store = {
+  get(k, d) { try { const v = localStorage.getItem(k); return v === null ? d : JSON.parse(v); } catch (e) { return d; } },
+  set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) {} }
+};
+
+const settings = Object.assign({ name: '', phone: '', sound: true, notif: false, auto: true }, store.get('bracelet_settings', {}));
+let history = store.get('bracelet_hist', []);
+let link = null;
+let lastStatus = null;
+let lastStatusAt = 0;
+let currentState = 'off';
+let audioCtx = null;
+let alarmTimer = null;
+let renderedKey = '';
+
+function who() { return settings.name.trim() || 'La personne'; }
+function whoLow() { return settings.name.trim() || 'la personne'; }
+function fill(t) { return t.replace('{name}', who()); }
+function esc(s) { return String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c])); }
+
+function setConn(mode, title, sub) {
+  $('connDot').className = 'dot' + (mode === 'on' ? ' on' : mode === 'wait' ? ' wait' : '');
+  $('connTitle').textContent = title;
+  $('connSub').textContent = sub;
+  const on = mode === 'on';
+  $('connBtn').textContent = on ? 'Se déconnecter' : 'Se connecter au bracelet';
+  $('connBtn').className = on ? 'btn-soft' : 'btn-main';
+  $('findBtn').disabled = !on;
+  $('testBtn').disabled = !on;
+}
+
+function action(label, cls, fn, href) {
+  const el = document.createElement(href ? 'a' : 'button');
+  el.className = 'btn ' + cls;
+  el.textContent = label;
+  if (href) el.href = href; else el.addEventListener('click', fn);
+  return el;
+}
+
+function callButtons(box) {
+  const tel = settings.phone.replace(/[^\d+]/g, '');
+  if (tel) box.appendChild(action('Appeler le proche (' + settings.phone + ')', 'btn-main', null, 'tel:' + tel));
+  box.appendChild(action('Appeler le 15 (SAMU)', 'btn-alert', null, 'tel:15'));
+}
+
+function renderStatus() {
+  const card = $('statusCard');
+  $('countdown').hidden = true;
+  let state = currentState;
+  if (state !== 'off' && Date.now() - lastStatusAt > 6000) state = 'stale';
+  const key = state + '|' + settings.phone + '|' + settings.name;
+  const rebuild = key !== renderedKey;
+  renderedKey = key;
+  const box = rebuild ? $('actions') : document.createElement('div');
+  if (rebuild) box.innerHTML = '';
+  const shown = state === 'stale' ? 'off' : state;
+  card.className = 'status ' + shown;
+  $('statusIcon').innerHTML = ICONS[shown];
+  if (state === 'off') {
+    $('statusTitle').textContent = 'Bracelet non connecté';
+    $('statusText').textContent = 'Appuyez sur « Se connecter au bracelet » pour voir son état.';
+  } else if (state === 'stale') {
+    $('statusTitle').textContent = 'Le bracelet ne répond plus';
+    $('statusText').textContent = 'Il est peut-être trop loin ou éteint. L’application essaie de se reconnecter.';
+  } else if (state === 'ok') {
+    $('statusTitle').textContent = 'Tout va bien';
+    $('statusText').textContent = 'Aucune chute détectée. Le bracelet surveille en continu.';
+  } else if (state === 'check') {
+    $('statusTitle').textContent = 'Chute détectée';
+    $('statusText').textContent = 'Le bracelet demande à ' + whoLow() + ' si tout va bien. Sans réponse, une alerte sera déclenchée dans :';
+    $('countdown').hidden = false;
+    $('countdown').textContent = (lastStatus && lastStatus.cd != null ? lastStatus.cd : 30) + ' s';
+    box.appendChild(action('J’ai vérifié, tout va bien', 'btn-ok', () => send('cancel')));
+    callButtons(box);
+  } else if (state === 'alert') {
+    $('statusTitle').textContent = who() + ' a besoin d’aide';
+    $('statusText').textContent = 'Le bracelet n’a pas reçu de réponse. Appelez ' + whoLow() + ' ou les secours.';
+    callButtons(box);
+    box.appendChild(action('La situation est réglée', 'btn-soft', () => send('resolve')));
+  }
+  renderLast();
+}
+
+function renderLast() {
+  if (currentState === 'off' || !lastStatusAt) { $('lastSeen').textContent = ''; return; }
+  const s = Math.round((Date.now() - lastStatusAt) / 1000);
+  $('lastSeen').textContent = 'Dernière nouvelle du bracelet : ' + (s <= 1 ? 'à l’instant' : 'il y a ' + s + ' secondes');
+}
+
+function renderActivity(st) {
+  if (!st) {
+    $('moveVal').textContent = '—'; $('soundVal').textContent = '—'; $('upVal').textContent = '—'; $('sensorVal').textContent = '—';
+    $('moveBar').style.width = '0'; $('soundBar').style.width = '0';
+    return;
+  }
+  const d = Math.abs((st.g || 1) - 1);
+  $('moveVal').textContent = d < 0.05 ? 'Immobile' : d < 0.3 ? 'Calme' : d < 1 ? 'En mouvement' : 'Mouvement brusque';
+  $('moveBar').style.width = Math.min(100, Math.max(4, d / 1.5 * 100)) + '%';
+  const m = st.m || 0;
+  $('soundVal').textContent = m < 80 ? 'Silencieux' : m < 300 ? 'Calme' : m < 900 ? 'Conversation' : 'Bruyant';
+  $('soundBar').style.width = Math.min(100, Math.max(4, m / 1500 * 100)) + '%';
+  const up = st.up || 0;
+  const h = Math.floor(up / 3600), mn = Math.floor((up % 3600) / 60);
+  $('upVal').textContent = 'Allumé depuis ' + (h ? h + '\u00a0h\u00a0' + mn + '\u00a0min' : mn + '\u00a0min');
+  $('sensorVal').textContent = (st.a === 0 ? 'Capteur de mouvement non détecté' : 'Capteur de mouvement actif') + (st.b ? ' · bouton appuyé' : '');
+}
+
+function renderHistory() {
+  const ul = $('hist');
+  if (!history.length) { ul.innerHTML = '<li class="empty">Aucun événement pour le moment.</li>'; return; }
+  ul.innerHTML = history.slice(0, 100).map(h => {
+    const d = new Date(h.t);
+    const today = new Date().toDateString() === d.toDateString();
+    const when = (today ? '' : d.toLocaleDateString('fr-FR', { day: 'numeric', month: 'short' }) + ' ') + d.toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' });
+    return '<li><span class="tag ' + h.k + '"></span><span class="t">' + esc(when) + '</span><span class="m">' + esc(h.m) + '</span></li>';
+  }).join('');
+}
+
+function addEvent(code) {
+  const ev = EVENTS[code] || ['info', code];
+  history.unshift({ t: Date.now(), k: ev[0], m: fill(ev[1]) });
+  history = history.slice(0, 200);
+  store.set('bracelet_hist', history);
+  renderHistory();
+  if (ev[0] === 'warn' || ev[0] === 'alert') notify(ev[0] === 'alert' ? who() + ' a besoin d’aide' : 'Chute détectée', fill(ev[1]));
+}
+
+function onStatus(st) {
+  lastStatus = st;
+  lastStatusAt = Date.now();
+  const prev = currentState;
+  currentState = st.s || 'ok';
+  if (prev !== currentState) updateAlarm();
+  if (prev !== 'alert' && currentState === 'alert') autoCall();
+  renderStatus();
+  renderActivity(st);
+}
+
+function ensureAudio() {
+  try {
+    if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+    if (audioCtx.state === 'suspended') audioCtx.resume();
+  } catch (e) {}
+}
+
+function chime(freqs) {
+  if (!audioCtx || !settings.sound) return;
+  let t = audioCtx.currentTime;
+  freqs.forEach(f => {
+    const o = audioCtx.createOscillator(), g = audioCtx.createGain();
+    o.type = 'sine'; o.frequency.value = f;
+    g.gain.setValueAtTime(0.0001, t);
+    g.gain.exponentialRampToValueAtTime(0.25, t + 0.03);
+    g.gain.exponentialRampToValueAtTime(0.0001, t + 0.35);
+    o.connect(g).connect(audioCtx.destination);
+    o.start(t); o.stop(t + 0.4);
+    t += 0.4;
+  });
+}
+
+function updateAlarm() {
+  clearInterval(alarmTimer);
+  alarmTimer = null;
+  if (currentState === 'alert') {
+    chime([880, 660, 880]);
+    alarmTimer = setInterval(() => chime([880, 660, 880]), 4000);
+  } else if (currentState === 'check') {
+    chime([660, 880]);
+    alarmTimer = setInterval(() => chime([660, 880]), 8000);
+  }
+}
+
+function notify(title, body) {
+  if (!settings.notif || !('Notification' in window) || Notification.permission !== 'granted') return;
+  if (document.visibilityState === 'visible') return;
+  try { new Notification(title, { body, tag: 'bracelet', renotify: true, requireInteraction: true }); } catch (e) {}
+}
+
+function bleLink() {
+  let device = null, cmdCh = null, wanted = false, retry = 0;
+  const dec = new TextDecoder(), enc = new TextEncoder();
+
+  async function attach() {
+    setConn('wait', 'Connexion en cours…', 'Recherche du bracelet.');
+    const server = await device.gatt.connect();
+    const svc = await server.getPrimaryService(SVC);
+    const stCh = await svc.getCharacteristic(CH_STATUS);
+    const evCh = await svc.getCharacteristic(CH_EVENT);
+    cmdCh = await svc.getCharacteristic(CH_CMD);
+    stCh.addEventListener('characteristicvaluechanged', e => {
+      try { onStatus(JSON.parse(dec.decode(e.target.value))); } catch (err) {}
+    });
+    evCh.addEventListener('characteristicvaluechanged', e => addEvent(dec.decode(e.target.value).trim()));
+    await stCh.startNotifications();
+    await evCh.startNotifications();
+    try { onStatus(JSON.parse(dec.decode(await stCh.readValue()))); } catch (err) {}
+    retry = 0;
+    setConn('on', 'Connecté au bracelet', device.name || 'Bracelet');
+    addEvent('connecte');
+  }
+
+  async function reconnect() {
+    while (wanted && device && !device.gatt.connected) {
+      retry++;
+      setConn('wait', 'Reconnexion en cours…', 'Tentative ' + retry + '. Rapprochez-vous du bracelet.');
+      try { await attach(); return; } catch (e) {}
+      await new Promise(r => setTimeout(r, Math.min(15000, 2000 * retry)));
+    }
+  }
+
+  return {
+    async connect() {
+      device = await navigator.bluetooth.requestDevice({ filters: [{ services: [SVC] }, { namePrefix: 'Bracelet' }], optionalServices: [SVC] });
+      wanted = true;
+      device.addEventListener('gattserverdisconnected', () => {
+        cmdCh = null;
+        if (!wanted) return;
+        addEvent('perdu');
+        reconnect();
+      });
+      await attach();
+    },
+    disconnect() {
+      wanted = false;
+      if (device && device.gatt.connected) device.gatt.disconnect();
+    },
+    async send(cmd) {
+      if (!cmdCh) return;
+      try { await cmdCh.writeValue(enc.encode(cmd)); } catch (e) {}
+    }
+  };
+}
+
+function demoLink() {
+  let state = 'ok', since = Date.now(), timer = null, up = 3600 * 2 + 840, g = 1, m = 120;
+  function tick() {
+    up++;
+    g = 1 + (Math.random() - 0.5) * (Math.random() < 0.3 ? 0.8 : 0.1);
+    m = Math.round(60 + Math.random() * (Math.random() < 0.3 ? 900 : 200));
+    let cd = 0;
+    if (state === 'check') {
+      cd = Math.max(0, 30 - Math.round((Date.now() - since) / 1000));
+      if (cd === 0) set('alert', 'alerte');
+    }
+    onStatus({ s: state, g, m, b: 0, cd, a: 1, up });
+  }
+  function set(s, ev) { state = s; since = Date.now(); addEvent(ev); tick(); }
+  return {
+    async connect() {
+      setConn('on', 'Connecté (démo)', 'Données simulées, aucun bracelet réel.');
+      addEvent('connecte');
+      tick();
+      timer = setInterval(tick, 1000);
+    },
+    disconnect() { clearInterval(timer); },
+    async send(cmd) {
+      if (cmd === 'test' && state === 'ok') set('check', 'chute_test');
+      else if ((cmd === 'cancel' || cmd === 'resolve') && state !== 'ok') set('ok', 'ok_proche');
+      else if (cmd === 'find') addEvent('sonnerie');
+    }
+  };
+}
+
+function autoCall() {
+  const tel = settings.phone.replace(/[^\d+]/g, '');
+  if (!settings.auto || !tel) return;
+  setTimeout(() => { window.location.href = 'tel:' + tel; }, 800);
+}
+
+function send(cmd) { if (link) link.send(cmd); }
+
+function goOffline() {
+  link = null;
+  currentState = 'off';
+  lastStatus = null;
+  lastStatusAt = 0;
+  updateAlarm();
+  setConn('off', 'Bracelet non connecté', 'Le bracelet doit être allumé et à moins de 10 mètres.');
+  $('demoBadge').hidden = true;
+  $('noBle').hidden = !!navigator.bluetooth;
+  $('demoBtn').textContent = 'Essayer le mode démo';
+  renderStatus();
+  renderActivity(null);
+}
+
+$('connBtn').addEventListener('click', async () => {
+  ensureAudio();
+  if (link) { link.disconnect(); goOffline(); return; }
+  if (!navigator.bluetooth) { $('noBle').hidden = false; return; }
+  const l = bleLink();
+  try {
+    await l.connect();
+    link = l;
+  } catch (e) {
+    setConn('off', 'Connexion impossible', e && e.name === 'NotFoundError' ? 'Aucun bracelet choisi. Réessayez.' : 'Vérifiez que le bracelet est allumé et que le Bluetooth est activé.');
+  }
+});
+
+$('demoBtn').addEventListener('click', async () => {
+  ensureAudio();
+  if (link) { const wasDemo = !$('demoBadge').hidden; link.disconnect(); goOffline(); if (wasDemo) return; }
+  link = demoLink();
+  $('noBle').hidden = true;
+  $('demoBadge').hidden = false;
+  $('demoBtn').textContent = 'Quitter le mode démo';
+  await link.connect();
+  location.hash = '#accueil';
+});
+
+$('findBtn').addEventListener('click', () => send('find'));
+$('testBtn').addEventListener('click', () => { send('test'); location.hash = '#accueil'; });
+$('clearHist').addEventListener('click', () => { history = []; store.set('bracelet_hist', history); renderHistory(); });
+
+$('setName').value = settings.name;
+$('setPhone').value = settings.phone;
+$('setSound').checked = settings.sound;
+$('setAuto').checked = settings.auto !== false;
+$('setNotif').checked = settings.notif && 'Notification' in window && Notification.permission === 'granted';
+
+function saveSettings() {
+  settings.name = $('setName').value;
+  settings.phone = $('setPhone').value;
+  settings.sound = $('setSound').checked;
+  settings.auto = $('setAuto').checked;
+  store.set('bracelet_settings', settings);
+  $('brandName').textContent = settings.name.trim() ? 'Bracelet de ' + settings.name.trim() : 'Suivi du bracelet';
+  renderStatus();
+}
+['setName', 'setPhone'].forEach(id => $(id).addEventListener('input', saveSettings));
+$('setAuto').addEventListener('change', saveSettings);
+$('setSound').addEventListener('change', () => { saveSettings(); if (!settings.sound) { clearInterval(alarmTimer); alarmTimer = null; } else updateAlarm(); });
+$('setNotif').addEventListener('change', async e => {
+  if (e.target.checked) {
+    if (!('Notification' in window)) { e.target.checked = false; return; }
+    const p = await Notification.requestPermission();
+    e.target.checked = p === 'granted';
+  }
+  settings.notif = e.target.checked;
+  store.set('bracelet_settings', settings);
+});
+
+if (!navigator.bluetooth) $('noBle').hidden = false;
+saveSettings();
+renderHistory();
+renderActivity(null);
+setInterval(() => { if (currentState !== 'off') renderStatus(); }, 1000);
+</script>
+</body>
+</html>
