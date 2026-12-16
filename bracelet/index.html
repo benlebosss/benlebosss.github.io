@@ -299,6 +299,12 @@ input[type=text]:focus, input[type=tel]:focus { outline: none; border-color: var
         <span>Un bouton « Appeler » apparaît en cas de chute.</span>
         <input type="tel" id="setPhone" autocomplete="off" placeholder="06 12 34 56 78">
       </label>
+      <label class="field">E-mail d’alerte (iPhone)
+        <span>À l’alerte, le PC envoie un e-mail « ALERTE BRACELET » à cette adresse. Un raccourci de l’iPhone appelle alors le proche tout seul.</span>
+        <input type="email" id="setAlertMail" autocomplete="off" placeholder="prenom@icloud.com">
+      </label>
+      <button type="button" class="btn-soft" id="testMail">Envoyer un e-mail de test</button>
+      <p id="mailMsg" style="margin:0;color:var(--ink-soft);font-size:17px"></p>
       <label class="field">Clé d’appel automatique (sur le PC)
         <span>Avec cette clé ntfy, le PC appelle le proche tout seul dès l’alerte, sans appuyer sur rien (jusqu’à 3 appels, toutes les 2 min).</span>
         <input type="password" id="setCallKey" autocomplete="off" placeholder="tk_…">
@@ -362,7 +368,7 @@ const store = {
   set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) {} }
 };
 
-const settings = Object.assign({ name: '', phone: '', sound: true, notif: false, auto: true, code: '', callKey: '' }, store.get('bracelet_settings', {}));
+const settings = Object.assign({ name: '', phone: '', sound: true, notif: false, auto: true, code: '', callKey: '', alertMail: '' }, store.get('bracelet_settings', {}));
 let history = store.get('bracelet_hist', []);
 let link = null;
 let lastStatus = null;
@@ -547,9 +553,36 @@ async function autoPhoneCall() {
   }
 }
 
+const MAIL_SUBJECT = 'ALERTE BRACELET';
+
+async function sendAlertMail(test) {
+  const to = (settings.alertMail || '').trim();
+  if (!/^[^@\s]+@[^@\s]+\.[a-z]{2,}$/i.test(to)) return 'Pas d’adresse e-mail d’alerte dans Réglages.';
+  const body = {
+    _subject: MAIL_SUBJECT + (test ? ' (test)' : ''),
+    _template: 'basic',
+    _captcha: 'false',
+    message: (test ? 'Test : ' : '') + who() + ' est tombé(e) et a besoin d’aide. ' + new Date().toLocaleTimeString('fr-FR')
+  };
+  try {
+    const r = await fetch('https://formsubmit.co/ajax/' + encodeURIComponent(to), { method: 'POST', headers: { 'Content-Type': 'application/json', Accept: 'application/json' }, body: JSON.stringify(body) });
+    const j = await r.json().catch(() => ({}));
+    if (r.ok && String(j.success) === 'true') return '';
+    return j.message || ('Envoi refusé (' + r.status + ')');
+  } catch (e) {
+    return 'Envoi impossible : pas de connexion Internet ?';
+  }
+}
+
 function startCalls() {
   if (callTimer) return;
   callCount = 0;
+  if (settings.alertMail) sendAlertMail(false).then(err => {
+    const msg = err ? 'E-mail d’alerte non envoyé : ' + err : 'E-mail d’alerte envoyé : l’iPhone va appeler.';
+    addEvent(msg);
+    busPub('e', JSON.stringify({ t: Date.now(), m: msg }));
+  });
+  if (!settings.callKey) return;
   const go = async () => {
     if (currentState !== 'alert' || callCount >= 3) { stopCalls(); return; }
     callCount++;
@@ -1034,6 +1067,7 @@ $('copyLink').addEventListener('click', async () => {
 });
 $('setPhone').value = settings.phone;
 $('setCallKey').value = settings.callKey || '';
+$('setAlertMail').value = settings.alertMail || '';
 $('setSound').checked = settings.sound;
 $('setAuto').checked = settings.auto !== false;
 $('setNotif').checked = settings.notif && 'Notification' in window && Notification.permission === 'granted';
@@ -1042,6 +1076,7 @@ function saveSettings() {
   settings.name = $('setName').value;
   settings.phone = $('setPhone').value;
   settings.callKey = $('setCallKey').value.trim();
+  settings.alertMail = $('setAlertMail').value.trim();
   settings.sound = $('setSound').checked;
   settings.auto = $('setAuto').checked;
   store.set('bracelet_settings', settings);
@@ -1053,7 +1088,12 @@ $('testCall').addEventListener('click', async () => {
   const err = await autoPhoneCall();
   $('callMsg').textContent = err || 'Appel lancé : le téléphone du proche va sonner.';
 });
-['setName', 'setPhone', 'setCallKey'].forEach(id => $(id).addEventListener('input', saveSettings));
+$('testMail').addEventListener('click', async () => {
+  $('mailMsg').textContent = 'Envoi…';
+  const err = await sendAlertMail(true);
+  $('mailMsg').textContent = err || 'E-mail envoyé. La toute première fois, ouvre l’e-mail « Activate Form » reçu et clique sur Activate.';
+});
+['setName', 'setPhone', 'setCallKey', 'setAlertMail'].forEach(id => $(id).addEventListener('input', saveSettings));
 $('setAuto').addEventListener('change', saveSettings);
 $('setSound').addEventListener('change', () => { saveSettings(); if (!settings.sound) { clearInterval(alarmTimer); alarmTimer = null; } else updateAlarm(); });
 $('setNotif').addEventListener('change', async e => {
